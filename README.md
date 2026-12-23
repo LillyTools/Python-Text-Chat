@@ -49,4 +49,7 @@ Python 3.15 환경에서 다음 명령을 실행합니다.
     py -3.15 -m compileall -q common server client tests
     py -3.15 -m unittest discover -s tests -v
 
-GitHub Actions는 push, pull request, 수동 실행 때 Windows와 Ubuntu에서 Python 3.15 컴파일 및 테스트를 수행합니다. 자세한 설계는 plan.md를 참조하세요.
+자세한 설계는 plan.md를 참조하세요.
+
+## GitHub Actions
+.github/workflows/ci.yml은 main 브랜치 push, pull request 및 수동 실행을 대상으로 합니다. Ubuntu와 Windows 실행기 각각에 Python 3.15를 설치하고 compileall, 단위 테스트, 실제 TCP 통합 테스트를 실행합니다.
