@@ -7,6 +7,7 @@ import secrets
 from pathlib import Path
 
 IDENTITY_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+INSTANCE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 DEFAULT_IDENTITY_PATH = Path(__file__).resolve().parents[1] / "client" / "client_id.txt"
 
 
@@ -16,6 +17,18 @@ def is_valid_client_id(value: str) -> bool:
 
 def generate_client_id() -> str:
     return hashlib.sha256(secrets.token_bytes(32)).hexdigest()
+
+
+def identity_path_for_instance(
+    instance_name: str | None, client_root: Path | None = None
+) -> Path:
+    """Return the ID file path for the default client or a named local instance."""
+    if not instance_name:
+        return DEFAULT_IDENTITY_PATH
+    if not INSTANCE_PATTERN.fullmatch(instance_name):
+        raise ValueError("인스턴스 이름은 영문자, 숫자, 밑줄, 하이픈으로 된 1~32자여야 합니다.")
+    root = Path(client_root) if client_root is not None else DEFAULT_IDENTITY_PATH.parent
+    return root / "instances" / instance_name / "client_id.txt"
 
 
 def load_or_create_client_id(path: Path = DEFAULT_IDENTITY_PATH) -> str:

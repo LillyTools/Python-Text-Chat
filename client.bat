@@ -9,6 +9,6 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-py -3.15 client\main.py
+py -3.15 client\main.py %*
 if errorlevel 1 pause
 endlocal

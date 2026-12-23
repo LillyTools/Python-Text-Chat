@@ -1,8 +1,10 @@
 """Start the terminal chat client."""
 from __future__ import annotations
 
+import argparse
 import asyncio
 import logging
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -14,12 +16,14 @@ if str(PROJECT_ROOT) not in sys.path:
 from client.commands import HELP_TEXT, parse_command
 from client.connection import ChatClientConnection
 from client.terminal_ui import print_packet
-from common.identity import DEFAULT_IDENTITY_PATH, load_or_create_client_id
+from common.identity import identity_path_for_instance, load_or_create_client_id
 from common.protocol import MAX_MESSAGE_LENGTH, ProtocolError, validate_chat_text
 from common.settings import (
     CLIENT_DEFAULTS, CONFIG_DIR, load_json_config, save_json_config,
     validate_common_connection_settings,
 )
+
+INSTANCE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 
 
 async def input_loop(
@@ -165,8 +169,9 @@ def _load_client_config() -> dict[str, Any]:
     return config
 
 
-def configure_logging() -> None:
-    log_path = PROJECT_ROOT / "logs" / "client.log"
+def configure_logging(instance_name: str | None = None) -> None:
+    log_name = f"client_{instance_name}.log" if instance_name else "client.log"
+    log_path = PROJECT_ROOT / "logs" / log_name
     log_path.parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         level=logging.INFO,
@@ -175,12 +180,14 @@ def configure_logging() -> None:
     )
 
 
-async def run() -> None:
-    client_id = load_or_create_client_id(DEFAULT_IDENTITY_PATH)
+async def run(instance_name: str | None = None) -> None:
+    identity_path = identity_path_for_instance(instance_name)
+    client_id = load_or_create_client_id(identity_path)
     config = _load_client_config()
     outgoing: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue(maxsize=100)
     stopped = asyncio.Event()
-    print(f"Python-Text-Chat | 내 식별값: {client_id[:12]}", flush=True)
+    instance_label = f" | 인스턴스: {instance_name}" if instance_name else ""
+    print(f"Python-Text-Chat{instance_label} | 내 식별값: {client_id[:12]}", flush=True)
     print("/help 명령으로 사용법을 확인할 수 있습니다.", flush=True)
     input_task = asyncio.create_task(input_loop(outgoing, client_id, stopped))
     network_task = asyncio.create_task(network_loop(config, client_id, outgoing, stopped))
@@ -192,10 +199,24 @@ async def run() -> None:
         await asyncio.gather(network_task, input_task, return_exceptions=True)
 
 
-def main() -> int:
-    configure_logging()
+def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Python-Text-Chat 클라이언트")
+    parser.add_argument(
+        "--instance",
+        metavar="NAME",
+        help="별도 클라이언트 인스턴스 이름 (예: local_1). 고유 ID 파일을 분리합니다.",
+    )
+    args = parser.parse_args(argv)
+    if args.instance and not INSTANCE_PATTERN.fullmatch(args.instance):
+        parser.error("--instance는 영문자, 숫자, 밑줄, 하이픈으로 된 1~32자여야 합니다.")
+    return args
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_arguments(argv)
+    configure_logging(args.instance)
     try:
-        asyncio.run(run())
+        asyncio.run(run(args.instance))
     except KeyboardInterrupt:
         print("\n클라이언트를 종료합니다.")
     except (OSError, ValueError) as exc:

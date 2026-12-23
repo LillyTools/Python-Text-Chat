@@ -4,7 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from common.identity import display_id, is_valid_client_id, load_or_create_client_id
+from common.identity import (
+    display_id, identity_path_for_instance, is_valid_client_id, load_or_create_client_id,
+)
 
 
 class IdentityTests(unittest.TestCase):
@@ -18,6 +20,26 @@ class IdentityTests(unittest.TestCase):
             self.assertEqual(len(first), 64)
             self.assertTrue(is_valid_client_id(first))
             self.assertEqual(display_id(first), first[:12])
+
+    def test_local_instances_use_separate_persistent_ids(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            client_root = Path(temporary) / "client"
+            first_path = identity_path_for_instance("local_1", client_root)
+            second_path = identity_path_for_instance("local_2", client_root)
+            first_id = load_or_create_client_id(first_path)
+            second_id = load_or_create_client_id(second_path)
+
+            self.assertNotEqual(first_path, second_path)
+            self.assertNotEqual(first_id, second_id)
+            self.assertEqual(first_id, load_or_create_client_id(first_path))
+            self.assertEqual(second_id, load_or_create_client_id(second_path))
+            self.assertTrue(first_path.is_file())
+            self.assertTrue(second_path.is_file())
+
+    def test_instance_names_reject_path_traversal(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaises(ValueError):
+                identity_path_for_instance("../outside", Path(temporary))
 
     def test_invalid_existing_identity_is_not_silently_replaced(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

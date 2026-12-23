@@ -1,13 +1,14 @@
 # Python-Text-Chat 개발 계획
 
 ## 목표
-Python 3.15 표준 라이브러리로 서버 1개와 다수 클라이언트가 접속하는 실시간 텍스트 채팅을 구현한다. 서버와 클라이언트는 하나의 저장소에서 관리하고 Windows에서 server.bat/client.bat로 실행한다.
+Python 3.15 표준 라이브러리로 서버 1개와 다수 클라이언트가 접속하는 실시간 텍스트 채팅을 구현한다. 서버와 클라이언트는 하나의 저장소에서 관리하고 Windows에서 server.bat/client.bat로 실행한다. 로컬 검증을 위해 client_multi.bat으로 동일 PC에서 별도 ID를 가진 클라이언트를 여러 개 실행할 수 있다.
 
 ## 기본 결정
 - Python 3.15.x 전용. 다른 버전으로 자동 대체하지 않는다.
 - TCP + asyncio 비동기 연결, UTF-8 JSON Lines 프로토콜.
 - 계정, 비밀번호, 회원가입, 로그인, 사용자 프로필은 만들지 않는다.
-- 각 클라이언트 설치본은 최초 실행 때 32바이트 CSPRNG 난수를 만들고 SHA-256 해시(64자리 소문자 16진수)를 client/client_id.txt에 저장한다.
+- 일반 클라이언트는 최초 실행 때 32바이트 CSPRNG 난수를 만들고 SHA-256 해시(64자리 소문자 16진수)를 client/client_id.txt에 저장한다.
+- 로컬 다중 실행 인스턴스는 client/instances/<이름>/client_id.txt에 각자 ID를 저장한다. 인스턴스 이름은 영문자/숫자/밑줄/하이픈 1~32자로 제한한다.
 - ID는 재실행 시 재사용한다. 독립 설치본으로 복제할 때는 복사본의 ID 파일을 삭제한다.
 - 같은 ID의 동시 접속은 거부한다. ID는 익명 클라이언트 구분자이지 신원 인증 수단이 아니다.
 - 모든 접속자가 참여하는 공용 채팅방 1개, 메시지 최대 4,000자.
@@ -19,13 +20,15 @@ Python 3.15 표준 라이브러리로 서버 1개와 다수 클라이언트가 �
     Python-Text-Chat/
     ├─ server.bat
     ├─ client.bat
-    ├─ server/       서버 진입점, 연결, 접속자 관리, SQLite
-    ├─ client/       클라이언트 진입점, 연결, 명령, 터미널 UI
-    ├─ common/       프로토콜, ID, 설정
-    ├─ config/       설정 예시와 런타임 설정
-    ├─ tests/        단위 테스트와 TCP 통합 테스트
-    ├─ data/         SQLite 데이터(커밋 제외)
-    ├─ logs/         실행 로그(커밋 제외)
+    ├─ client_multi.bat  로컬 테스트 클라이언트 여러 개 실행
+    ├─ server/            서버 진입점, 연결, 접속자 관리, SQLite
+    ├─ client/            클라이언트 진입점, 연결, 명령, 터미널 UI
+    │  └─ instances/      로컬 실행 인스턴스별 식별값
+    ├─ common/             프로토콜, ID, 설정
+    ├─ config/             설정 예시와 런타임 설정
+    ├─ tests/              단위 테스트와 TCP 통합 테스트
+    ├─ data/               SQLite 데이터(커밋 제외)
+    ├─ logs/               실행 로그(커밋 제외)
     ├─ .github/workflows/ci.yml
     ├─ README.md
     └─ plan.md
@@ -48,27 +51,22 @@ Python 3.15 표준 라이브러리로 서버 1개와 다수 클라이언트가 �
 | /id | 내 전체 ID |
 | /quit | 클라이언트 종료 |
 
+## 로컬 다중 클라이언트 실행
+- client_multi.bat은 기본 3개 인스턴스를 별도 Windows 콘솔 창으로 실행한다.
+- client_multi.bat N은 1~20 범위에서 실행 개수를 지정한다.
+- 모든 인스턴스는 config/client.json의 서버 주소/포트를 공유한다.
+- 설정 파일이 없으면 localhost:8765 기본 설정을 생성해 동시 첫 실행 프롬프트 경합을 방지한다.
+- 인스턴스별 ID와 로그 파일을 분리한다.
+- 테스트를 시작하기 전에 server.bat으로 서버를 실행한다.
+
 ## 네트워크 및 보안
 - 서버 기본 바인딩: 0.0.0.0:8765
-- 클라이언트 기본 주소: 127.0.0.1:8765 (최초 실행 때 입력)
+- 클라이언트 기본 주소: 127.0.0.1:8765
 - LAN은 서버 사설 IP와 Windows 방화벽 TCP 인바운드 허용 규칙을 사용한다.
 - 인터넷 접속은 공인 IP/도메인, 포트 포워딩 또는 공개 서버가 필요하다.
 - TLS 활성화 시 서버 인증서/개인 키와 클라이언트 CA 인증서를 검증한다.
 - 계정 인증이 없으므로 TLS만으로 클라이언트 신원은 인증되지 않는다.
 - 프레임 크기, 메시지 길이, 클라이언트 수, 분당 메시지 수를 제한한다.
-
-## 구현 및 검증 상태
-- [x] Python 3.15 실행 배치 파일 및 단일 저장소
-- [x] asyncio TCP 다중 연결 및 공용 채팅
-- [x] 클라이언트 폴더 ID 생성/재사용 및 중복 접속 거부
-- [x] SQLite 기록, 최근 기록, 접속자 목록, 시스템 알림
-- [x] /help, /who, /id, /quit
-- [x] 재접속, ping/pong, 입력 제한, 로그
-- [x] 선택적 TLS와 LAN/외부 접속 안내
-- [x] ID/프로토콜/저장소 단위 테스트 및 TCP 통합 테스트
-- [x] GitHub Actions에서 Python 3.15 Windows/Ubuntu 테스트
-
-로컬 개발 컨테이너(Python 3.13.5)에서 compileall과 unittest를 통과했다. Python 3.15 전용 검증은 GitHub Actions 결과로 확인한다.
 
 ## 자동 테스트
 - 다중 TCP 클라이언트 접속과 메시지 교환
@@ -76,8 +74,11 @@ Python 3.15 표준 라이브러리로 서버 1개와 다수 클라이언트가 �
 - 한글 JSON Lines 인코딩/디코딩
 - 잘못된 프레임 및 메시지 입력 검증
 - ID 생성/재사용/형식 검사
+- 같은 PC에서 실행하는 인스턴스별 ID 경로 분리 검사
 - SQLite 저장 및 재오픈 후 기록 유지
 
 Python 3.15에서 실행:
     py -3.15 -m compileall -q common server client tests
     py -3.15 -m unittest discover -s tests -v
+
+GitHub Actions는 Windows와 Ubuntu에서 Python 3.15 컴파일 및 테스트를 자동 실행한다.
