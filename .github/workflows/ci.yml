@@ -1,0 +1,31 @@
+name: Python 3.15 CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test on ${{ matrix.os }} / Python 3.15
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python 3.15
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.15'
+      - name: Compile all Python modules
+        run: python -m compileall -q common server client tests
+      - name: Run unit and TCP integration tests
+        run: python -m unittest discover -s tests -v

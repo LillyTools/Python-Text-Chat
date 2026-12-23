@@ -1,0 +1,16 @@
+/config/server.json
+/config/client.json
+/client/client_id.txt
+/data/*.db
+/data/*.db-shm
+/data/*.db-wal
+/logs/*.log
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.venv/
+venv/
+.env
+.vscode/
+.idea/
